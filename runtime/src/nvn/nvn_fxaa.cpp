@@ -23,9 +23,11 @@ VkDescriptorSetLayout g_blend_set_layout = VK_NULL_HANDLE;  // 3 bindings: sampl
 VkPipelineLayout g_layout = VK_NULL_HANDLE;
 VkPipelineLayout g_blend_layout = VK_NULL_HANDLE;
 VkPipeline g_fxaa_pipe = VK_NULL_HANDLE;
+VkPipeline g_fxaa_16f_pipe = VK_NULL_HANDLE;
 VkPipeline g_smaa_edge_pipe = VK_NULL_HANDLE;
 VkPipeline g_smaa_weight_pipe = VK_NULL_HANDLE;
 VkPipeline g_smaa_blend_pipe = VK_NULL_HANDLE;
+VkPipeline g_smaa_blend_16f_pipe = VK_NULL_HANDLE;
 VkSampler g_sampler = VK_NULL_HANDLE;
 VkDescriptorPool g_pool = VK_NULL_HANDLE;
 constexpr uint32_t kRing = 16;  // sets rewritten one per present (as nvn_fsr.cpp's)
@@ -34,6 +36,7 @@ VkDescriptorSet g_weight_sets[kRing] = {};
 VkDescriptorSet g_blend_sets[kRing] = {};
 uint32_t g_next = 0;
 GpuImage g_out;
+GpuImage g_out_16f;
 GpuImage g_edges;
 GpuImage g_weights;
 bool g_failed = false;
@@ -120,9 +123,12 @@ bool init() {
               p_vkCreateDescriptorPool(d, &pi, nullptr, &g_pool) == VK_SUCCESS;
     if (ok) {
         ok = make_compute_pipe(d, g_layout, k_fxaa_comp, sizeof k_fxaa_comp, g_fxaa_pipe) &&
+             make_compute_pipe(d, g_layout, k_fxaa_16f_comp, sizeof k_fxaa_16f_comp, g_fxaa_16f_pipe) &&
              make_compute_pipe(d, g_layout, k_smaa_edge_comp, sizeof k_smaa_edge_comp, g_smaa_edge_pipe) &&
              make_compute_pipe(d, g_layout, k_smaa_weight_comp, sizeof k_smaa_weight_comp, g_smaa_weight_pipe) &&
-             make_compute_pipe(d, g_blend_layout, k_smaa_blend_comp, sizeof k_smaa_blend_comp, g_smaa_blend_pipe);
+             make_compute_pipe(d, g_blend_layout, k_smaa_blend_comp, sizeof k_smaa_blend_comp, g_smaa_blend_pipe) &&
+             make_compute_pipe(d, g_blend_layout, k_smaa_blend_16f_comp, sizeof k_smaa_blend_16f_comp,
+                               g_smaa_blend_16f_pipe);
         VkDescriptorSetLayout layouts2[kRing], layouts3[kRing];
         for (uint32_t i = 0; i < kRing; i++) layouts2[i] = g_set_layout, layouts3[i] = g_blend_set_layout;
         VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -153,15 +159,16 @@ void drop_img(GpuImage& im) {
 
 void drop_output() {
     drop_img(g_out);
+    drop_img(g_out_16f);
     drop_img(g_edges);
     drop_img(g_weights);
 }
 
-bool make_rgba8(GpuImage& dst, uint32_t w, uint32_t h) {
+bool make_storage_image(GpuImage& dst, uint32_t w, uint32_t h, VkFormat fmt) {
     VkDevice d = vk_device();
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.imageType = VK_IMAGE_TYPE_2D;
-    ci.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ci.format = fmt;
     ci.extent = {w, h, 1};
     ci.mipLevels = ci.arrayLayers = 1;
     ci.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -186,18 +193,24 @@ bool make_rgba8(GpuImage& dst, uint32_t w, uint32_t h) {
     return true;
 }
 
-bool ensure_output(uint32_t w, uint32_t h, bool need_smaa) {
-    const bool out_ok = g_out.image && g_out.width == w && g_out.height == h;
+bool ensure_output(uint32_t w, uint32_t h, bool need_smaa, bool use_16f) {
+    GpuImage& out = use_16f ? g_out_16f : g_out;
+    const bool out_ok = out.image && out.width == w && out.height == h;
     const bool smaa_ok = !need_smaa || (g_edges.image && g_edges.width == w && g_edges.height == h && g_weights.image);
     if (out_ok && smaa_ok) return true;
-    if (g_out.image || g_edges.image) p_vkDeviceWaitIdle(vk_device());
-    if (!out_ok) drop_output();
-    if (!g_out.image && !make_rgba8(g_out, w, h)) return false;
-    if (need_smaa) {
-        if (!g_edges.image && !make_rgba8(g_edges, w, h)) return false;
-        if (!g_weights.image && !make_rgba8(g_weights, w, h)) return false;
+    if (g_out.image || g_out_16f.image || g_edges.image) p_vkDeviceWaitIdle(vk_device());
+    if (!out_ok) drop_img(out);
+    if (!smaa_ok) {
+        drop_img(g_edges);
+        drop_img(g_weights);
     }
-    log("nvn/vk: %s output %ux%u", need_smaa ? "SMAA" : "FXAA", w, h);
+    const VkFormat out_fmt = use_16f ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+    if (!out.image && !make_storage_image(out, w, h, out_fmt)) return false;
+    if (need_smaa) {
+        if (!g_edges.image && !make_storage_image(g_edges, w, h, VK_FORMAT_R8G8B8A8_UNORM)) return false;
+        if (!g_weights.image && !make_storage_image(g_weights, w, h, VK_FORMAT_R8G8B8A8_UNORM)) return false;
+    }
+    log("nvn/vk: %s output %ux%u (%s)", need_smaa ? "SMAA" : "FXAA", w, h, use_16f ? "rgba16f" : "rgba8");
     return true;
 }
 
@@ -248,7 +261,9 @@ GpuImage* fxaa_record_impl(VkCommandBuffer cb, GpuImage& src, bool allow_11f) {
     if (!rgba8 && !(allow_11f && src.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32)) return nullptr;
     if (!src.view) return nullptr;
     const bool smaa = mode == 2;
-    if (!init() || !ensure_output(src.width, src.height, smaa)) return nullptr;
+    const bool use_16f = src.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    if (!init() || !ensure_output(src.width, src.height, smaa, use_16f)) return nullptr;
+    GpuImage& out = use_16f ? g_out_16f : g_out;
 
     const uint32_t slot = g_next++ % kRing;
     const float inv[2] = {1.0f / float(src.width), 1.0f / float(src.height)};
@@ -256,10 +271,10 @@ GpuImage* fxaa_record_impl(VkCommandBuffer cb, GpuImage& src, bool allow_11f) {
 
     if (!smaa) {
         VkDescriptorSet set = g_sets[slot];
-        write_set2(set, src.view, g_out.view);
+        write_set2(set, src.view, out.view);
         transition(cb, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        transition(cb, g_out, VK_IMAGE_LAYOUT_GENERAL);
-        p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_fxaa_pipe);
+        transition(cb, out, VK_IMAGE_LAYOUT_GENERAL);
+        p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, use_16f ? g_fxaa_16f_pipe : g_fxaa_pipe);
         p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_layout, 0, 1, &set, 0, nullptr);
         p_vkCmdPushConstants(cb, g_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof inv, inv);
         p_vkCmdDispatch(cb, gx, gy, 1);
@@ -269,7 +284,7 @@ GpuImage* fxaa_record_impl(VkCommandBuffer cb, GpuImage& src, bool allow_11f) {
         VkDescriptorSet s_blend = g_blend_sets[slot];
         write_set2(s_edge, src.view, g_edges.view);
         write_set2(s_weight, g_edges.view, g_weights.view);
-        write_set3(s_blend, src.view, g_weights.view, g_out.view);
+        write_set3(s_blend, src.view, g_weights.view, out.view);
 
         // Pass 1: Edge detection (src -> g_edges)
         transition(cb, src, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -287,25 +302,27 @@ GpuImage* fxaa_record_impl(VkCommandBuffer cb, GpuImage& src, bool allow_11f) {
         p_vkCmdPushConstants(cb, g_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof inv, inv);
         p_vkCmdDispatch(cb, gx, gy, 1);
 
-        // Pass 3: Neighborhood blending (src + g_weights -> g_out)
+        // Pass 3: Neighborhood blending (src + g_weights -> out)
         transition(cb, g_weights, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        transition(cb, g_out, VK_IMAGE_LAYOUT_GENERAL);
-        p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_smaa_blend_pipe);
+        transition(cb, out, VK_IMAGE_LAYOUT_GENERAL);
+        p_vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE,
+                            use_16f ? g_smaa_blend_16f_pipe : g_smaa_blend_pipe);
         p_vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_blend_layout, 0, 1, &s_blend, 0, nullptr);
         p_vkCmdPushConstants(cb, g_blend_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof inv, inv);
         p_vkCmdDispatch(cb, gx, gy, 1);
     }
 
     // Read next by FSR (sampled) or the blit (transfer): the transition there orders it.
-    g_out.logical_width = src.logical_width, g_out.logical_height = src.logical_height;
-    g_out.uw = src.uw;
+    out.logical_width = src.logical_width, out.logical_height = src.logical_height;
+    out.uw = src.uw;
     static int logged_key = 0;
-    const int key = mode | (int(allow_11f) << 4);
+    const int key = mode | (int(allow_11f) << 4) | (int(use_16f) << 5);
     if (logged_key != key) {
         logged_key = key;
-        log("nvn/vk: %s (%ux%u, 3d=%d)", smaa ? "SMAA" : "FXAA", src.width, src.height, int(allow_11f));
+        log("nvn/vk: %s (%ux%u, 3d=%d, 16f=%d)", smaa ? "SMAA" : "FXAA", src.width, src.height, int(allow_11f),
+            int(use_16f));
     }
-    return &g_out;
+    return &out;
 }
 
 static std::atomic<uint64_t> g_3d_aa_frame{0};
@@ -346,7 +363,7 @@ bool fxaa_3d_applied(uint64_t frame) {
 }
 
 void fxaa_release() {
-    if (!g_out.image && !g_edges.image && !g_weights.image) return;
+    if (!g_out.image && !g_out_16f.image && !g_edges.image && !g_weights.image) return;
     p_vkDeviceWaitIdle(vk_device());
     drop_output();
 }
