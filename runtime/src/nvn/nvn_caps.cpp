@@ -82,15 +82,31 @@ bool ubwc_flags() {
     if (s >= 0) return s == 1;
     if (!vk_physical()) return false;
     const char* e = std::getenv("NX_UBWC_FLAGS");
-#if defined(__APPLE__)
-    const bool wanted = e && e[0] == '1';
-#else
-    const bool wanted = !(e && e[0] == '0');
-#endif
+    if (e && e[0] == '0') {
+        log("nvn/vk: colour image format list off (NX_UBWC_FLAGS=0)");
+        state.store(0, std::memory_order_release);
+        return false;
+    }
+    const bool forced = e && e[0] == '1';
     VkPhysicalDeviceProperties props{};
     p_vkGetPhysicalDeviceProperties(vk_physical(), &props);
+    bool radv = false;
+    if (props.apiVersion >= VK_API_VERSION_1_2 && p_vkGetPhysicalDeviceProperties2) {
+        VkPhysicalDeviceDriverProperties pdrv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &pdrv};
+        p_vkGetPhysicalDeviceProperties2(vk_physical(), &p2);
+        radv = pdrv.driverID == VK_DRIVER_ID_MESA_RADV;
+    }
+#if defined(__APPLE__)
+    const bool wanted = forced;
+#else
+    // Keeping DCC via VkImageFormatListCreateInfo on mutable/storage color images triggers flickering rainbow
+    // artifacts on pull tabs under Mesa RADV (e.g. navi10, #192).
+    const bool wanted = !radv || forced;
+#endif
     const bool on = wanted && props.apiVersion >= VK_API_VERSION_1_2;
-    log("nvn/vk: colour image format list %s", on ? "enabled" : "off");
+    log("nvn/vk: colour image format list %s%s", on ? "enabled" : "off",
+        (!on && radv) ? " (off by default on Mesa RADV, NX_UBWC_FLAGS=1 to override)" : "");
     state.store(on ? 1 : 0, std::memory_order_release);
     return on;
 }
