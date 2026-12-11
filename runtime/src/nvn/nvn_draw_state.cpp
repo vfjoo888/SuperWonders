@@ -138,9 +138,13 @@ void draw_command(VkCommandBuffer cb, const Cmd& c, const CmdList& list, const T
             static uint64_t reports = 0, types_seen = 0;
             if (c.n < 64 && !(types_seen >> c.n & 1)) types_seen |= 1ull << c.n, log("nvn: first counter report of type %u", c.n);
             if (uint8_t* p = const_cast<uint8_t*>(guest_bytes(c.a[0]))) {
-                // NX_FAKE_GPU_TIME=1: every report of a submit carries the submit's start (a GPU with no cost):
-                // the game picks its present interval from the timings it measures (bisecting its 30 fps mode).
-                static const bool fake = std::getenv("NX_FAKE_GPU_TIME") != nullptr;
+                // Default on (NX_FAKE_GPU_TIME=0 to disable): every report of a submit carries the submit's start,
+                // because host replay stalls (ASTC decodes, pipeline compilation, frame captures) advance wall-clock
+                // monotonic_ns() inside a submit and fool the game's GPU-budget checks into dropping shadows.
+                static const bool fake = [] {
+                    const char* e = std::getenv("NX_FAKE_GPU_TIME");
+                    return !(e && e[0] == '0');
+                }();
                 // Timestamp reports (0 = TIMESTAMP, 16 = TIMESTAMP_TOP) have counter = 0 on NVN hardware; conditional
                 // clear guards initialize counter = 1 and expect the first ReportCounter to zero it.
                 const uint64_t val = (c.n == 0 || c.n == 16) ? 0 : ++reports;
