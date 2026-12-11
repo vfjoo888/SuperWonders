@@ -77,6 +77,7 @@ struct VersionLayout {
     uint64_t get_char_ctrl;
     uint64_t player_damage_sel;
     uint64_t keep_bool_timer_update;
+    uint64_t lockon_record_pos;
 };
 
 void body_off(CPU& c);
@@ -92,6 +93,7 @@ void cluster_trail_update(CPU& c);
 void cluster_pose_update(CPU& c);
 void rail_pos_update(CPU& c);
 void keep_bool_timer_update(CPU& c);
+void lockon_record_pos(CPU& c);
 void apply_cheat_99_lives(CPU& c);
 void apply_cheat_999_flower_coins(CPU& c);
 void lock_rest_mgr_99();
@@ -199,10 +201,14 @@ Hook g_keep_bool_timer_update = {"QueryKeepBoolTrueByTimer::update_",
                                   0xf9401808, 0xaa0003f3, 0x39400108, 0x34000308},
                                  8,
                                  keep_bool_timer_update};
+Hook g_lockon_record_pos = {"RecordPosForLockOnWonder::calc",
+                            {0xd100c3ff, 0xa9017bfd, 0xa9024ff4, 0x910043fd},
+                            4,
+                            lockon_record_pos};
 
 constexpr VersionLayout kVersions[] = {
-    {"1.0.0", 0x33326b8, 0x2b7238, 0x4d42f0, 0x16d877c, 0x16d87b4, 0x36427b0, 0x16553ac, 0x153d750, 0x6b7eb4, 0x152dfd4, 0x273868, 0x1868144, 0x1868770, 0x15d6860, 0x3630f00, 0x2f1b44, 0x2f1bb4, 0x3628398, 0x363f0f0, 0x5e2528, 0x49f648, 0x1529330, 0x4700fc, 0x6f114c, 0x1726378},
-    {"1.2.1", 0x34bbc88, 0x2dfb70, 0x4d4c28, 0x17fd50c, 0x17fd544, 0x37cf340, 0x177a76c, 0x16629bc, 0x6c55ac, 0x1653344, 0x2885a4, 0x198e0b8, 0x198e6e4, 0x16fb970, 0x37bda98, 0x3383f4, 0x338464, 0x37b4e00, 0x37cbc70, 0x5e23c4, 0x4b3a9c, 0x164df20, 0x462bb4, 0x6f09ec, 0x184b428},
+    {"1.0.0", 0x33326b8, 0x2b7238, 0x4d42f0, 0x16d877c, 0x16d87b4, 0x36427b0, 0x16553ac, 0x153d750, 0x6b7eb4, 0x152dfd4, 0x273868, 0x1868144, 0x1868770, 0x15d6860, 0x3630f00, 0x2f1b44, 0x2f1bb4, 0x3628398, 0x363f0f0, 0x5e2528, 0x49f648, 0x1529330, 0x4700fc, 0x6f114c, 0x1726378, 0x1555b5c},
+    {"1.2.1", 0x34bbc88, 0x2dfb70, 0x4d4c28, 0x17fd50c, 0x17fd544, 0x37cf340, 0x177a76c, 0x16629bc, 0x6c55ac, 0x1653344, 0x2885a4, 0x198e0b8, 0x198e6e4, 0x16fb970, 0x37bda98, 0x3383f4, 0x338464, 0x37b4e00, 0x37cbc70, 0x5e23c4, 0x4b3a9c, 0x164df20, 0x462bb4, 0x6f09ec, 0x184b428, 0x167ae8c},
 };
 
 uint64_t g_rigid_body_vtable = 0;
@@ -736,6 +742,38 @@ void keep_bool_timer_update(CPU& c) {
     }
 }
 
+void lockon_record_pos(CPU& c) {
+    // RecordPosForLockOnWonder::calc (0x1555b5c 1.0.0 / 0x167ae8c 1.2.1) rounds step_ratio
+    // via fcvtas to push/pop its 60 Hz position delay ring buffer. Above 120 FPS (step_ratio < 0.5),
+    // fcvtas rounds to 0, freezing the ring buffer and preventing the Bowser turret crosshair from moving.
+    const uint64_t node = c.x[0];
+    const uint64_t step_info = c.x[1];
+    const float ratio = step_info ? ld<float>(step_info + 8) : 1.0f;
+    if (!node || !step_info || !(ratio > 0.01f && ratio < 0.99f)) {
+        g_lockon_record_pos.game(c);
+        return;
+    }
+    struct Acc { uint64_t node; float acc; };
+    static Acc s_accs[16]{};
+    static unsigned s_next_slot = 0;
+    float* acc = nullptr;
+    for (auto& slot : s_accs) {
+        if (slot.node == node) { acc = &slot.acc; break; }
+    }
+    if (!acc) {
+        Acc& slot = s_accs[s_next_slot++ % 16];
+        slot.node = node;
+        slot.acc = 0.0f;
+        acc = &slot.acc;
+    }
+    *acc += ratio;
+    const int32_t inc = static_cast<int32_t>(*acc);
+    *acc -= static_cast<float>(inc);
+    st<float>(step_info + 8, static_cast<float>(inc));
+    g_lockon_record_pos.game(c);
+    st<float>(step_info + 8, ratio);
+}
+
 void lock_rest_mgr_99() {
     if (!g_rest_scene_ptr) return;
     const uint64_t p0 = ld<uint64_t>(g_main + g_rest_scene_ptr);
@@ -914,6 +952,8 @@ void seed_guard_init() {
             log("wonder: high-FPS SetRailPosByGlobalCount interpolation fix on (%s)", v.version);
         if (v.keep_bool_timer_update && install(v.keep_bool_timer_update, g_keep_bool_timer_update))
             log("wonder: high-FPS QueryKeepBoolTrueByTimer boundary fix on (%s)", v.version);
+        if (v.lockon_record_pos && install(v.lockon_record_pos, g_lockon_record_pos))
+            log("wonder: high-FPS RecordPosForLockOnWonder ring-buffer fix on (%s)", v.version);
         g_rest_scene_ptr = v.rest_scene_ptr;
         const LoadedModule* m = module_at(g_main);
         if (m && v.get_player_rest && matches(v.get_player_rest, g_get_player_rest_sig))
