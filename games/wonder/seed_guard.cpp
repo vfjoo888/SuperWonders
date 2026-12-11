@@ -509,15 +509,38 @@ void player_comp_calc(CPU& c) {
         }
     };
     const float ratio = step_info ? ld<float>(step_info + 4) : current_step_ratio();
+    auto clamp_climb_timer_eps = [&]() {
+        const uint64_t comps = actor_impl ? ld<uint64_t>(actor_impl + 0x208) : 0;
+        const uint32_t max_c = actor_impl ? ld<uint32_t>(actor_impl + 0x200) : 0;
+        const uint64_t c31 = (comps && max_c > 0x31) ? ld<uint64_t>(comps + 0x188) : 0;
+        if (!c31) return;
+        // 0x2bd6d0 / 0x2bd6e8 (1.2.1) stop ticking climb cooldown timers [c31+0x6c] / [c31+0x78]
+        // once they drop to <= FLT_EPSILON (0x34000000 = 1.192e-7f), while 0x2c6948 rejects
+        // grabbing whenever [c31+0x6c] > 0.0f. Non-dyadic frame ratios (90 / 144 FPS) can leave
+        // a tiny positive residual in (0, FLT_EPSILON], permanently locking re-climb.
+        constexpr float kEpsCutoff = 1e-5f;
+        const float t6c = ld<float>(c31 + 0x6c);
+        if (t6c > 0.0f && t6c <= kEpsCutoff && ld<float>(c31 + 0x74) < 0.0f) {
+            st<float>(c31 + 0x6c, 0.0f);
+            st<float>(c31 + 0x70, 0.0f);
+        }
+        const float t78 = ld<float>(c31 + 0x78);
+        if (t78 > 0.0f && t78 <= kEpsCutoff && ld<float>(c31 + 0x80) < 0.0f) {
+            st<float>(c31 + 0x78, 0.0f);
+            st<float>(c31 + 0x7c, 0.0f);
+        }
+    };
     if (!(ratio > 0.01f && ratio < 0.99f)) {
         g_player_comp_calc.game(c);
         apply_moon_jump();
+        clamp_climb_timer_eps();
         return;
     }
     const int32_t c6cc_before = ld<int32_t>(pc + 0x6cc);
     const int32_t c6d0_before = ld<int32_t>(pc + 0x6d0);
     g_player_comp_calc.game(c);
     apply_moon_jump();
+    clamp_climb_timer_eps();
 
     // 0x2895c8 (1.2.1) truncates step_ratio (< 1.0 above 60 FPS) with fcvtzs to 0,
     // freezing [player_comp+0x6cc] and [+0x6d0] at 0 (breaking Dolphin Kick AttackSensor
