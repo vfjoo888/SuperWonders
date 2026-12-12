@@ -45,7 +45,8 @@ float init_factor() {
         if (wh) aspect = double(ww) / wh;
     }
     float k = float(aspect / k169);
-    if (k < 1.02f) k = 1.0f;  // 16:9 and narrower: nothing to do
+    if (k >= 0.98f && k <= 1.02f) k = 1.0f;  // ~16:9: nothing to do
+    if (k < 0.5f) k = 0.5f;
     if (k > 3.0f) k = 3.0f;
     log("nvn: ultrawide: display aspect %.4f, render targets widened by %.4f", aspect, double(k));
     return k;

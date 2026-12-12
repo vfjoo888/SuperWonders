@@ -401,23 +401,27 @@ void apply_aspect_env(overlay::Settings& s, bool overwrite) {
     const char* profile = overwrite ? nullptr : std::getenv("NX_ASPECT_PROFILE");
     const int ratio = profile && std::strcmp(profile, "21:9") == 0 ? 1 :
                       profile && std::strcmp(profile, "32:9") == 0 ? 2 :
+                      profile && std::strcmp(profile, "16:10") == 0 ? 3 :
                       profile && std::strcmp(profile, "16:9") == 0 ? 0 : std::clamp(s.aspect_ratio, 0, 3);
     int disp_w = s.width, disp_h = s.height;
     if (s.fullscreen) display_pixel_size(selected_display(s.monitor), disp_w, disp_h);
     const double target_aspect = ratio == 1 ? (64.0 / 27.0) : ratio == 2 ? (32.0 / 9.0) : ratio == 3 ? (16.0 / 10.0) : (16.0 / 9.0);
     const double disp_aspect = disp_h > 0 ? double(disp_w) / double(disp_h) : 0.0;
-    const bool uw = ratio == 1 || ratio == 2; char uw_res[32];
+    const bool wide = ratio == 1 || ratio == 2;
+    const bool uw = wide || ratio == 3;
+    char uw_res[32];
     if (uw && disp_w > 0 && disp_h > 0 && std::fabs(disp_aspect - target_aspect) / target_aspect <= 0.10)
         std::snprintf(uw_res, sizeof uw_res, "%dx%d", disp_w, disp_h);
     else
-        std::snprintf(uw_res, sizeof uw_res, "%s", ratio == 1 ? "2560x1080" : ratio == 2 ? "3840x1080" : "0");
+        std::snprintf(uw_res, sizeof uw_res, "%s",
+                      ratio == 1 ? "2560x1080" : ratio == 2 ? "3840x1080" : ratio == 3 ? "1728x1080" : "0");
     const int ov = overwrite ? 1 : 0;
-    setenv("NX_ASPECT_PROFILE", ratio == 1 ? "21:9" : ratio == 2 ? "32:9" : "16:9", ov);
+    setenv("NX_ASPECT_PROFILE", ratio == 1 ? "21:9" : ratio == 2 ? "32:9" : ratio == 3 ? "16:10" : "16:9", ov);
     setenv("NX_ULTRAWIDE", uw ? uw_res : "0", ov);
     const char* flags[] = {"NX_TERRAIN_MOD_ASPECT_TEST", "NX_UW_POWERUP_TEST", "NX_UW_FLOWER_TEST",
         "NX_UW_MAP_ALIGN_TEST", "NX_UW_MAP_COMPOSITE_TEST", "NX_UW_MAP_CARD_TEST",
         "NX_UW_MAP_MARKERS_TEST", "NX_UW_MAP_DETAIL_TEST", "NX_UW_SETTINGS_SCISSOR_TEST"};
-    for (const char* flag : flags) setenv(flag, uw ? "1" : "0", ov);
+    for (const char* flag : flags) setenv(flag, wide ? "1" : "0", ov);
     setenv("NX_UW_FLOWER_ALT_TEST", "0", ov);
     if (s.width > 0) s.height = std::max(360, ratio == 1 ? s.width * 27 / 64 :
                                               ratio == 2 ? s.width * 9 / 32 : ratio == 3 ? s.width * 10 / 16 : s.width * 9 / 16);
