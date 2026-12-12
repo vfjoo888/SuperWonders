@@ -92,6 +92,8 @@ void set_vsync(int mode);
 void set_frame_cap(int fps);
 // Low-latency pacing (VK_NV_low_latency2 / VK_AMD_anti_lag): live toggle, on by default when supported.
 void set_low_latency(bool on);
+void set_early_submit(int mode);
+void early_present(bool valid);
 // HDR output (nvn_hdr.cpp, docs/HDR.md): an scRGB swapchain and a final pass with paper white, the highlights and a
 // rolloff to the display's peak. `on` is read once, when the Vulkan instance is made (a change applies after a
 // restart); the others apply from the next frame. NX_HDR=0|1 (and NX_HDR_PEAK, ...) override the settings.

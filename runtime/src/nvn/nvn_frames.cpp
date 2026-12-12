@@ -22,7 +22,8 @@
 // first point with no render pass open after NX_SUBMIT_CHUNK_DRAWS draws (at twice that, a pass is ended for it), so
 // the GPU starts on a frame a few milliseconds into its replay instead of at its end (or at the split). At most
 // kMaxParts command buffers per submit; each begins with the barrier that orders it after everything queued before.
-// Default 150 on Android, 0 (off) elsewhere: MoltenVK encodes Metal inside each vkQueueSubmit.
+// Default 150 on Android. Desktop Auto can queue one early part before the compute split, at a natural
+// pass boundary. Explicit NX_SUBMIT_CHUNK_DRAWS keeps the periodic policy (0 disables both).
 //
 // NX_ASYNC_GPU=<frames in flight> (the older experiment): a submit that has write-backs is retired before the next
 // replay begins (it may read them) and before a wait on it returns; the game's waits retire slots under the GPU lock.
@@ -40,6 +41,8 @@
 #include <vector>
 
 #include "nvn_vk.h"
+#include "nvn_draw_state.h"
+#include "early_submit.h"
 #include "platform.h"
 
 namespace nx::nvn {
@@ -96,6 +99,11 @@ struct Stats {
 // buffer was 6-9% of the replay thread on Adreno (it frees the driver's per-pass objects). NX_CB_RESET=1: as before.
 bool g_slot_pools = false;
 uint64_t g_chunk_draws = 0;           // NX_SUBMIT_CHUNK_DRAWS (frame_init); 0: no chunks
+std::atomic<int> g_early_requested{0};
+EarlySubmitPolicy g_policy;
+int g_early_mode = -1, g_early_override = -1;
+bool g_early_once = false, g_early_available = false, g_early_default = false, g_early_candidate = false;
+uint64_t g_last_ns = 0, g_last_draws = 0, g_last_fence = 0;
 bool g_chunking = false;              // this submit is chunked (frame_plan_split)
 uint64_t g_chunk_from = UINT64_MAX;   // the draw count at the last part's start (UINT64_MAX: the next call's)
 std::atomic<uint64_t> g_game_waits{0}, g_game_wait_ns{0};
@@ -422,6 +430,40 @@ FrameTimes& frame_times() { return g_times; }
 uint64_t frame_completed() { return g_completed; }
 uint64_t frame_recording_serial() { return g_submitted + 1; }
 
+void set_early_submit(int mode) {
+    g_early_requested.store(mode == 1 || mode == 2 ? mode : 0, std::memory_order_relaxed);
+}
+
+void early_present(bool valid) {
+    if (!g_early_available) return;
+    const int mode = g_early_override >= 0 ? g_early_override : g_early_requested.load(std::memory_order_relaxed);
+    const bool candidate = g_early_candidate;
+    g_early_candidate = false;
+    if (mode != g_early_mode) {
+        g_early_mode = mode;
+        g_policy = {};
+        g_policy.preferred = g_early_default;
+        g_early_once = mode == 0 ? g_policy.preferred : mode == 1;
+        g_last_ns = 0;
+        log("nvn/vk: early submit mode %d, active %d", mode, int(g_early_once));
+    }
+    if (mode != 0) return;
+    const uint64_t now = plat::monotonic_ns(), draws = replay::g_stats.done, fence = frame_times().fence_ns;
+    const double ms = g_last_ns ? double(now - g_last_ns) / 1e6 : 0;
+    const bool comparable = valid && candidate && draws >= g_last_draws && fence >= g_last_fence;
+    const bool decided = g_policy.update(now, ms, double(fence - g_last_fence) / 1e6, draws - g_last_draws,
+                                         frame_cap(), comparable);
+    g_last_ns = now;
+    g_last_draws = draws;
+    g_last_fence = fence;
+    if (decided) {
+        const auto& s = g_policy.samples;
+        log("nvn/vk: early auto A/B/A %.2f/%.2f/%.2f ms, p99 %.2f/%.2f/%.2f ms, selected %d",
+            s[0].mean, s[1].mean, s[2].mean, s[0].tail, s[1].tail, s[2].tail, int(g_policy.preferred));
+    }
+    g_early_once = g_policy.active();
+}
+
 void frame_init(VkCommandPool pool, uint32_t family, VkBuffer ring, uint8_t* ring_ptr, uint64_t ring_size) {
     // NX_ASYNC_GPU=1 (or 2): two frames in flight; 3 or 4: that many. A frame is a submit and a present, a slot each.
     // NX_PIPELINED likewise (default 3 on desktop to absorb single-frame GPU spikes for smoother 1% lows, 2 on Android).
@@ -457,6 +499,17 @@ void frame_init(VkCommandPool pool, uint32_t family, VkBuffer ring, uint8_t* rin
     g_chunk_draws = std::getenv("NX_SUBMIT_CHUNK_DRAWS") ? uint64_t(env_int("NX_SUBMIT_CHUNK_DRAWS")) : 150;
 #else
     g_chunk_draws = uint64_t(env_int("NX_SUBMIT_CHUNK_DRAWS"));
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    VkPhysicalDeviceProperties props{};
+    p_vkGetPhysicalDeviceProperties(vk_physical(), &props);
+    g_early_available = pipelined() && !std::getenv("NX_SUBMIT_CHUNK_DRAWS") && !std::getenv("NX_PIPELINED_NO_SPLIT");
+    g_early_mode = -1;
+    g_early_once = g_early_candidate = false;
+    g_early_default = props.vendorID == 0x10de;
+    const char* early = std::getenv("NX_EARLY_SUBMIT");
+    g_early_override = early ? (std::atoi(early) > 0 ? 1 : 2) : -1;
+    if (!g_early_available || early) log("nvn/vk: early submit controlled by environment overrides");
 #endif
     if (g_chunk_draws) log("nvn/vk: submits queued in parts every %llu draws (NX_SUBMIT_CHUNK_DRAWS)",
                            (unsigned long long)g_chunk_draws);
@@ -501,6 +554,7 @@ size_t frame_plan_split(const std::vector<std::shared_ptr<CmdList>>& lists) {
     size_t last = SIZE_MAX;
     for (size_t k = 0; k < lists.size(); k++)
         if (uint32_t n = count_dispatches(*lists[k], 0)) g_plan_dispatches += n, last = k;
+    if (g_early_available && last != SIZE_MAX) g_chunking = true;
     return last;
 }
 
@@ -525,7 +579,13 @@ VkCommandBuffer frame_chunk(VkCommandBuffer cb, uint64_t draws, bool pass_open) 
     if (!g_chunking || !s || cb != s->cbs[s->part] || s->part + 2 >= kMaxParts) return cb;
     if (g_chunk_from == UINT64_MAX) g_chunk_from = draws;
     uint64_t since = draws - g_chunk_from;
-    if (since < g_chunk_draws || (pass_open && since < 2 * g_chunk_draws)) return cb;
+    if (g_early_available) {
+        // Leave the dispatch fence and write-back ordering intact. Never force a pass to close.
+        if (s->part != 0 || pass_open || draws < g_chunk_from || since < 250) return cb;
+        g_chunking = false;
+        g_early_candidate = true;
+        if (!g_early_once) return cb;
+    } else if (since < g_chunk_draws || (pass_open && since < 2 * g_chunk_draws)) return cb;
     g_stats.chunks++;
     return next_part(*s);
 }

@@ -1337,6 +1337,9 @@ void gpu_present(uint64_t texture, const int32_t* crop) {
         const auto& times = frame_times();
         ft::host_present(acquire_ns, present_ns, times.encode_ns, times.fence_ns);
     }
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+    early_present(r == VK_SUCCESS && !overlay::is_open() && !plat::paused() && !plat::fast_forward());
+#endif
     plat::frame_presented();  // cores, CPU time, present intervals (frame_stats.cpp)
     // SUBOPTIMAL re-makes the swapchain only when the surface size changed: Android returns it for every present when
     // the swapchain's transform is not the display's (a Galaxy S23 did for Hades), a rebuild per frame.

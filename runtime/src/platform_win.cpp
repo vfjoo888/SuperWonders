@@ -443,6 +443,7 @@ static overlay::Settings to_overlay(const PcMenuState& s) {
     o.upscaler = s.upscaler, o.fsr_sharpness = s.fsr_sharpness, o.antialiasing = s.antialiasing;
     o.anisotropy = s.anisotropy, o.shadow_scale = s.shadow_scale, o.rumble = s.rumble,
         o.pad_left_deadzones = s.pad_left_deadzones, o.pad_right_deadzones = s.pad_right_deadzones, o.vsync = s.vsync, o.frame_cap = s.frame_cap, o.low_latency = s.low_latency;
+    o.early_submit = s.early_submit;
     o.hdr = s.hdr, o.hdr_peak = s.hdr_peak, o.hdr_paper_white = s.hdr_paper_white;
     o.hdr_highlights = s.hdr_highlights, o.hdr_highlight_start = s.hdr_highlight_start, o.hdr_sdr_eotf = s.hdr_sdr_eotf;
     o.hdr_exposure = s.hdr_exposure, o.hdr_contrast = s.hdr_contrast, o.hdr_shadows = s.hdr_shadows;
@@ -480,6 +481,7 @@ static PcMenuState from_overlay(const overlay::Settings& o) {
     s.upscaler = o.upscaler, s.fsr_sharpness = o.fsr_sharpness, s.antialiasing = o.antialiasing;
     s.anisotropy = o.anisotropy, s.shadow_scale = o.shadow_scale, s.rumble = o.rumble,
         s.pad_left_deadzones = o.pad_left_deadzones, s.pad_right_deadzones = o.pad_right_deadzones, s.vsync = o.vsync, s.frame_cap = o.frame_cap, s.low_latency = o.low_latency;
+    s.early_submit = o.early_submit;
     s.hdr = o.hdr, s.hdr_peak = o.hdr_peak, s.hdr_paper_white = o.hdr_paper_white;
     s.hdr_highlights = o.hdr_highlights, s.hdr_highlight_start = o.hdr_highlight_start, s.hdr_sdr_eotf = o.hdr_sdr_eotf;
     s.hdr_exposure = o.hdr_exposure, s.hdr_contrast = o.hdr_contrast, s.hdr_shadows = o.hdr_shadows;
@@ -638,6 +640,7 @@ static void write_pc_settings_file(const std::filesystem::path& path, const PcMe
          << "\nrumble=" << s.rumble
          << "\nvsync=" << s.vsync
          << "\nframe_cap=" << s.frame_cap
+         << "\nearly_submit=" << s.early_submit
          << "\nlow_latency=" << (s.low_latency ? 1 : 0)
          << "\nhdr=" << s.hdr << "\nhdr_peak=" << s.hdr_peak
          << "\nhdr_paper_white=" << s.hdr_paper_white
@@ -775,6 +778,8 @@ static bool parse_pc_settings_file(const std::filesystem::path& ini_path, PcMenu
         else if (std::sscanf(line.c_str(), "right_stick_deadzone=%d", &value) == 1)
             state.pad_right_deadzones.fill(std::clamp(value, 0, 34));
         else if (std::sscanf(line.c_str(), "vsync=%d", &value) == 1) state.vsync = std::clamp(value, 0, 3);
+        else if (std::sscanf(line.c_str(), "early_submit=%d", &value) == 1)
+            state.early_submit = value >= 0 && value <= 2 ? value : 0;
         else if (std::sscanf(line.c_str(), "low_latency=%d", &value) == 1) state.low_latency = value != 0;
         else if (std::sscanf(line.c_str(), "hdr=%d", &value) == 1) state.hdr = value != 0;
         else if (std::sscanf(line.c_str(), "hdr_peak=%d", &value) == 1) state.hdr_peak = std::clamp(value, 400, 10000);
@@ -995,6 +1000,7 @@ static void apply_loaded_pc_settings(const PcMenuState& state) {
     nx::nvn::set_vsync(state.vsync);
     nx::nvn::set_frame_cap(state.frame_cap);
     nx::nvn::set_low_latency(state.low_latency);
+    nx::nvn::set_early_submit(state.early_submit);
     nx::nvn::set_hdr(state.hdr != 0, state.hdr_peak, state.hdr_paper_white, state.hdr_highlights,
                      state.hdr_highlight_start);
     nx::nvn::set_hdr_sdr_eotf(state.hdr_sdr_eotf);
@@ -1275,6 +1281,7 @@ static void apply_pc_menu(const PcMenuState& state, bool persist) {
     nx::nvn::set_vsync(g_pc_settings.vsync);
     nx::nvn::set_frame_cap(g_pc_settings.frame_cap);
     nx::nvn::set_low_latency(g_pc_settings.low_latency);
+    nx::nvn::set_early_submit(g_pc_settings.early_submit);
     nx::nvn::set_hdr(g_pc_settings.hdr != 0, g_pc_settings.hdr_peak, g_pc_settings.hdr_paper_white,
                      g_pc_settings.hdr_highlights, g_pc_settings.hdr_highlight_start);
     nx::nvn::set_hdr_sdr_eotf(g_pc_settings.hdr_sdr_eotf);

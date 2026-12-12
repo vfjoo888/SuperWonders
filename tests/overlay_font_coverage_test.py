@@ -13,7 +13,7 @@ sources = list(overlay.rglob("*.cpp")) + list(launcher.rglob("*.cpp"))
 
 def translated(text):
     return {ord(c) for c in text if any(lo <= ord(c) <= hi for lo, hi in
-            ((0x100, 0x52F), (0x600, 0x6FF), (0x3000, 0x30FF), (0x4E00, 0x9FFF), (0xAC00, 0xD7A3), (0xFF00, 0xFFEF)))}
+            ((0x100, 0x52F), (0x600, 0x6FF), (0x2190, 0x2193), (0x3000, 0x30FF), (0x4E00, 0x9FFF), (0xAC00, 0xD7A3), (0xFF00, 0xFFEF)))}
 
 
 required = set().union(*(translated(path.read_text(encoding="utf-8")) for path in sources))
@@ -22,9 +22,17 @@ ranges = set()
 glyph_lists = re.findall(r'const char k\w*Glyphs\[\] = "([^"]*)";', ui)
 if not glyph_lists:
     raise SystemExit("No glyph lists found in overlay_ui.cpp")
-for glyphs in glyph_lists:
-    ranges |= translated(glyphs)
-fonts = (root / "third_party/fonts/NotoFallback").glob("*.ttf")
+for name in re.findall(r"glyph_builder\.AddText\((k\w*Glyphs)\);", ui):
+    glyphs = re.search(r'const char ' + name + r'\[\] = "([^"]*)";', ui)
+    if not glyphs:
+        raise SystemExit(f"Missing glyph list {name}")
+    ranges |= translated(glyphs[1])
+fonts = list((root / "third_party/fonts/NotoFallback").glob("*.ttf"))
+for path in fonts:
+    font = TTFont(path)
+    minimum = 700 if path.name == "NotoSansKR-menu.ttf" else 600
+    if "fvar" in font or font["OS/2"].usWeightClass < minimum:
+        raise SystemExit(f"Use static outlines with weight >= {minimum} in {path.name}")
 coverage = set().union(*(set(TTFont(path).getBestCmap()) for path in fonts))
 for name, present in (("atlas", ranges), ("bundled fonts", coverage)):
     missing = required - present

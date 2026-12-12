@@ -6,8 +6,8 @@ translated in-game overlay and launcher. They are embedded by
 installed on the player's computer.
 
 The subsets were generated from the Google Fonts variable font sources in the
-Noto Project repositories, at weight 600 (Arabic width axis 100), using FontTools.
-Only glyphs needed by the overlay's and launcher's localized strings are retained. The original
+Noto Project repositories, at weight 700 for Korean and 600 for the other scripts (Arabic width axis 100), using FontTools.
+The subsets are static so the rasterizer uses the intended weight. Only glyphs needed by the overlay's and launcher's localized strings are retained. The original
 variable fonts are not included. The corresponding SIL Open Font License 1.1
 texts are included here as `OFL-JP.txt`, `OFL-KR.txt`, `OFL-SC.txt`, `OFL-Sans.txt`, and `OFL-Arabic.txt`.
 
