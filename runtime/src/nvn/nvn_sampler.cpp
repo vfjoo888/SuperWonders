@@ -6,7 +6,10 @@
 #include <cstring>
 #include <unordered_map>
 
-#if defined(_WIN32) && defined(__clang__) && defined(__x86_64__)
+// Only the digest uses AES instructions. Keep the dispatcher on the baseline ISA.
+#if defined(__x86_64__) && ((defined(_WIN32) && defined(__clang__)) || \
+    (defined(__linux__) && !defined(__ANDROID__) && (defined(__clang__) || defined(__GNUC__))))
+#define NX_TEXTURE_AESNI 1
 #include <immintrin.h>
 #endif
 
@@ -120,7 +123,7 @@ uint64_t hash_memory(const uint8_t* p, uint64_t size) {
 }
 
 // Local change detector only. Four independent AES rounds keep the long scan pipelined.
-#if defined(_WIN32) && defined(__clang__) && defined(__x86_64__)
+#if defined(NX_TEXTURE_AESNI)
 __attribute__((target("aes"))) static uint64_t texture_digest(const uint8_t* p, uint64_t size) {
     auto load = [](const uint8_t* q) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(q)); };
     __m128i a = _mm_set_epi64x(size, 1), b = _mm_set_epi64x(size, 2);
@@ -149,7 +152,7 @@ __attribute__((target("aes"))) static uint64_t texture_digest(const uint8_t* p, 
 #endif
 
 static uint64_t texture_hash(const uint8_t* p, uint64_t size) {
-#if defined(_WIN32) && defined(__clang__) && defined(__x86_64__)
+#if defined(NX_TEXTURE_AESNI)
     if (size >= 4096 && __builtin_cpu_supports("aes")) return texture_digest(p, size);
 #endif
     return hash_memory(p, size);
