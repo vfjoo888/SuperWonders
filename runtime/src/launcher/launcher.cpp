@@ -2090,9 +2090,9 @@ void page_settings() {
         {"画面比例", "将在下次启动游戏时生效。", "16:9 (原始)"},
         {"畫面比例", "將在下次啟動遊戲時生效。", "16:9 (原始)"},
     };
-    const char* aspect_names[] = {kAspectText[lang][2], "21:9", "32:9", "16:10"};
+    const char* aspect_names[] = {kAspectText[lang][2], "21:9", "32:9", "16:10", "48:9"};
     int aspect = overlay::aspect_ratio();
-    if (rows::choice(kAspectText[lang][0], &aspect, aspect_names, 4, 0, kAspectText[lang][1]))
+    if (rows::choice(kAspectText[lang][0], &aspect, aspect_names, 5, 0, kAspectText[lang][1]))
         overlay::set_aspect_ratio(aspect);
     if (rows::action(lt(LtOpenSettings), "", st.open_settings_desc, true, true))
         overlay::toggle();
@@ -2906,7 +2906,7 @@ bool wanted(const std::vector<std::string>& args, bool& config_mode) {
 
 void prepare_ultrawide_layouts() {
     const char* profile = std::getenv("NX_ASPECT_PROFILE");
-    if (!profile || (std::strcmp(profile, "21:9") != 0 && std::strcmp(profile, "32:9") != 0)) return;
+    if (!profile || (std::strcmp(profile, "21:9") != 0 && std::strcmp(profile, "32:9") != 0 && std::strcmp(profile, "48:9") != 0)) return;
     const Kit kit = find_kit();
     fs::path root = u8(kit.script).parent_path();
     fs::path script = root / "tools" / "wonder_uw_prepare.py";

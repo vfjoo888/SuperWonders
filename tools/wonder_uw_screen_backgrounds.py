@@ -135,7 +135,7 @@ def main(argv=None):
     ap.add_argument('--skip', nargs='*', default=(), help='layout names handled by map-hud mod')
     args = ap.parse_args(argv)
     factor = args.aspect / (16 / 9)
-    if not 1.0 <= factor <= 3.0:
+    if not 1.0 <= factor <= 3.05:
         raise ValueError('unsupported aspect')
     skipped = set(args.skip)
     for name, panes in PANES.items():

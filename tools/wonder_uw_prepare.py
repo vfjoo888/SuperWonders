@@ -14,7 +14,8 @@ import wonder_uw_map_hud
 import wonder_uw_screen_backgrounds
 
 PROFILES = (("21-9", "2.37037037037", "2.4", "00-uw-map-hud-21-9", "00-uw-screen-test-21-9"),
-            ("32-9", "3.55555555556", "3.55555555556", "00-uw-map-hud-32-9", "00-uw-screen-test"))
+            ("32-9", "3.55555555556", "3.55555555556", "00-uw-map-hud-32-9", "00-uw-screen-test"),
+            ("48-9", "5.333333", "5.333333", "00-uw-map-hud-48-9", "00-uw-screen-test-48-9"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -51,6 +52,7 @@ def ensure(data):
     names = set(wonder_uw_screen_backgrounds.PANES) | set(wonder_uw_map_hud.HUD_WRAPS)
     required += [os.path.join(rom, 'Layout', n + '.Nin_NX_NVN.blarc.zs') for n in sorted(names) if n != 'Title']
     digest = hashlib.sha256()
+    digest.update(repr(PROFILES).encode('utf-8') + b'\0')
     for path in required:
         digest.update(os.path.basename(path).encode('utf-8') + b'\0')
         with open(path, 'rb') as stream:

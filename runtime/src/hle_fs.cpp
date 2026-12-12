@@ -132,12 +132,15 @@ const std::vector<fs::path>& mod_roots() {
             std::string name = utf8(e.path().filename());
             const bool disabled = !name.empty() && name[0] == '-';
             const std::string clean = disabled ? name.substr(1) : name;
+            const bool map48 = clean == "00-uw-map-hud-48-9";
+            const bool screen48 = clean == "00-uw-screen-test-48-9";
             const bool map32 = clean == "00-uw-map-hud-32-9";
             const bool screen32 = clean == "00-uw-screen-test";
             const bool map21 = clean == "00-uw-map-hud-21-9";
             const bool screen21 = clean == "00-uw-screen-test-21-9";
-            if (aspect_profile && (map32 || screen32 || map21 || screen21)) {
-                const bool selected = ((map32 || screen32) && std::strcmp(aspect_profile, "32:9") == 0) ||
+            if (aspect_profile && (map48 || screen48 || map32 || screen32 || map21 || screen21)) {
+                const bool selected = ((map48 || screen48) && std::strcmp(aspect_profile, "48:9") == 0) ||
+                                      ((map32 || screen32) && std::strcmp(aspect_profile, "32:9") == 0) ||
                                       ((map21 || screen21) && std::strcmp(aspect_profile, "21:9") == 0);
                 if (selected) mods.push_back(e.path());
             } else if (!disabled) mods.push_back(e.path());

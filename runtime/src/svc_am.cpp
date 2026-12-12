@@ -50,18 +50,18 @@ uint32_t internal_resolution_target_width() {
 }
 
 void set_native_render_width(uint32_t width) {
-    if (width >= 640 && width <= 7680) {
+    if (width >= 640 && width <= 15360) {
         g_native_width.store(width, std::memory_order_relaxed);
         g_native_display_width.store(width, std::memory_order_relaxed);
     }
 }
 
 void set_native_render_size(uint32_t width, uint32_t height) {
-    if (width >= 640 && width <= 7680 && height >= 360 && height <= 4320) {
+    if (width >= 640 && width <= 15360 && height >= 360 && height <= 4320) {
         g_native_display_width.store(width, std::memory_order_relaxed);
         g_native_display_height.store(height, std::memory_order_relaxed);
         const uint32_t eq169 = uint32_t(std::lround(double(height) * 16.0 / 9.0));
-        const uint32_t effective = std::clamp(std::min(width, eq169), 640u, 7680u);
+        const uint32_t effective = std::clamp(std::min(width, eq169), 640u, 15360u);
         g_native_width.store(effective, std::memory_order_relaxed);
     } else {
         set_native_render_width(width);
