@@ -1465,19 +1465,30 @@ VkImageView sampled_view(VkCommandBuffer cb, uint64_t texture, const ImageShape&
 }
 
 VkPipeline compute_pipeline(const ShaderInfo* cs, const ProgramLayout& layout) {
-    static std::map<std::pair<const ShaderInfo*, VkPipelineLayout>, VkPipeline> cache;
-    auto& p = cache[{cs, layout.layout}];
+    using Key = std::tuple<const ShaderInfo*, VkPipelineLayout, uint32_t>;
+    static std::map<Key, VkPipeline> cache;
+    auto& p = cache[{cs, layout.layout, int_texture_generation(cs)}];
     if (!p) {
+        const uint64_t start = plat::monotonic_ns();
+        if (VkPipeline ready = prepared_compute(cs, layout)) {
+            log("nvn/vk: compute reuse %s (%.3f ms)", cs->hash.c_str(), double(plat::monotonic_ns() - start) / 1e6);
+            return p = ready;
+        }
         VkComputePipelineCreateInfo ci{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
         ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         ci.stage.module = module_of(cs);
+        if (!ci.stage.module || !layout.layout) return VK_NULL_HANDLE;
         ci.stage.pName = "main";
         ci.layout = layout.layout;
         if (p_vkCreateComputePipelines(vk_device(), pipeline_cache(), 1, &ci, nullptr, &p) != VK_SUCCESS) {
             log("nvn/vk: compute pipeline for %s failed", cs->hash.c_str());
             p = VK_NULL_HANDLE;
-        } else note_pipeline_cache_changed();
+        } else {
+            const uint64_t elapsed = plat::monotonic_ns() - start;
+            note_pipeline_created(elapsed);
+            log("nvn/vk: compute created on demand %s (%.3f ms)", cs->hash.c_str(), double(elapsed) / 1e6);
+        }
     }
     return p;
 }
