@@ -231,7 +231,8 @@ bool begin_part(VkCommandBuffer cb) {
 
 // Ends `cb` and queues it (Metal encoding happens inside vkQueueSubmit: MoltenVK's synchronous submits). False:
 // nothing was queued, `fence` will not signal.
-bool submit_part(VkCommandBuffer cb, VkFence fence, VkSemaphore wait, VkSemaphore signal, bool host_read = true) {
+bool submit_part(VkCommandBuffer cb, VkFence fence, VkSemaphore wait, VkSemaphore signal, bool host_read = true,
+                 uint64_t latency_present_id = 0) {
     uint64_t t0 = plat::monotonic_ns();
     // Only flush GPU writes to host memory when the CPU will read results after the fence (compute write-backs / dumps).
     if (host_read) {
@@ -244,6 +245,11 @@ bool submit_part(VkCommandBuffer cb, VkFence fence, VkSemaphore wait, VkSemaphor
     p_vkEndCommandBuffer(cb);
     VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    VkLatencySubmissionPresentIdNV latency_id{VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV};
+    if (latency_present_id) {
+        latency_id.presentID = latency_present_id;
+        si.pNext = &latency_id;
+    }
     si.commandBufferCount = 1;
     si.pCommandBuffers = &cb;
     if (wait) {
@@ -573,7 +579,8 @@ VkSemaphore frame_rendered_semaphore(uint32_t image) {
     return g_rendered[image];
 }
 
-void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> write_backs, bool wait_done) {
+void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> write_backs, bool wait_done,
+                  uint64_t latency_present_id) {
     if (!g_current) return;
     Slot& s = *g_current;
     g_current = nullptr;
@@ -585,7 +592,8 @@ void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> w
     const bool split_covered_wb = s.split_part >= 0 && replay::written_bind_count() == s.binds_at_split;
     const bool need_host_read =
         (!write_backs.empty() && !split_covered_wb) || (!s.replay && frame_dump_every() != 0);
-    const bool has_last = s.ok && submit_part(s.cbs[s.part], s.fences[s.part], wait, signal, need_host_read);
+    const bool has_last =
+        s.ok && submit_part(s.cbs[s.part], s.fences[s.part], wait, signal, need_host_read, latency_present_id);
     if (has_last) s.queued |= 1u << s.part;
     if (!s.queued) return;  // nothing ran: no results to copy back, the slot stays free
     s.serial = ++g_submitted;

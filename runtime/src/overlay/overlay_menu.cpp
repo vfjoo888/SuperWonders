@@ -1295,6 +1295,25 @@ void video(MenuContext& c, const Labels& l) {
         if (cap_values[i] == s.frame_cap) cap = i;
     if (rows::choice(l.frame_cap_label, &cap, caps, 6, 1, translated_desc(desc::frame_cap, lang)))
         s.frame_cap = cap_values[cap], settings_changed(true);
+    {
+        constexpr const char* kLowLatencyText[13][2] = {
+            {"Low latency", "Reduces input latency using NVIDIA Reflex or AMD Anti-Lag 2 when supported by your GPU."},
+            {"Bassa latenza", "Riduce la latenza di input usando NVIDIA Reflex o AMD Anti-Lag 2 se supportato dalla GPU."},
+            {"Geringe Latenz", "Verringert die Eingabelatenz über NVIDIA Reflex oder AMD Anti-Lag 2, sofern von der GPU unterstützt."},
+            {"Faible latence", "Réduit la latence d'entrée via NVIDIA Reflex ou AMD Anti-Lag 2 si le GPU le prend en charge."},
+            {"Baja latencia", "Reduce la latencia de entrada mediante NVIDIA Reflex o AMD Anti-Lag 2 si tu GPU es compatible."},
+            {"저지연 모드", "GPU가 지원하는 경우 NVIDIA Reflex 또는 AMD Anti-Lag 2로 입력 지연을 줄입니다."},
+            {"低遅延モード", "GPUが対応している場合、NVIDIA ReflexまたはAMD Anti-Lag 2で入力遅延を低減します。"},
+            {"زمن استجابة منخفض", "يقلل تأخر الإدخال باستخدام NVIDIA Reflex أو AMD Anti-Lag 2 عندما تدعمه بطاقة الرسوميات."},
+            {"Низкая задержка", "Снижает задержку ввода с помощью NVIDIA Reflex или AMD Anti-Lag 2 при поддержке видеокартой."},
+            {"Düşük gecikme", "GPU destekliyorsa NVIDIA Reflex veya AMD Anti-Lag 2 ile giriş gecikmesini azaltır."},
+            {"Lage latentie", "Vermindert invoervertraging via NVIDIA Reflex of AMD Anti-Lag 2 als je GPU dit ondersteunt."},
+            {"低延迟", "在 GPU 支持时通过 NVIDIA Reflex 或 AMD Anti-Lag 2 降低输入延迟。"},
+            {"低延遲", "在 GPU 支援時透過 NVIDIA Reflex 或 AMD Anti-Lag 2 降低輸入延遲。"},
+        };
+        if (rows::toggle(kLowLatencyText[lang][0], &s.low_latency, kDefaults.low_latency, kLowLatencyText[lang][1]))
+            settings_changed(true);
+    }
     rows::section(kExtraUiText[lang].reset_sec);
     {
         char rlabel[64];
@@ -1304,7 +1323,7 @@ void video(MenuContext& c, const Labels& l) {
             s.internal_resolution = kDefaults.internal_resolution, s.fullscreen = kDefaults.fullscreen;
             s.always_on_top = kDefaults.always_on_top, s.upscaler = kDefaults.upscaler;
             s.fsr_sharpness = kDefaults.fsr_sharpness, s.antialiasing = kDefaults.antialiasing;
-            s.anisotropy = kDefaults.anisotropy, s.shadow_scale = kDefaults.shadow_scale, s.vsync = kDefaults.vsync, s.frame_cap = kDefaults.frame_cap;
+            s.anisotropy = kDefaults.anisotropy, s.shadow_scale = kDefaults.shadow_scale, s.vsync = kDefaults.vsync, s.frame_cap = kDefaults.frame_cap, s.low_latency = kDefaults.low_latency;
             s.hdr = kDefaults.hdr, s.hdr_peak = kDefaults.hdr_peak, s.hdr_paper_white = kDefaults.hdr_paper_white;
             s.hdr_highlights = kDefaults.hdr_highlights, s.hdr_highlight_start = kDefaults.hdr_highlight_start;
             s.hdr_sdr_eotf = kDefaults.hdr_sdr_eotf;
