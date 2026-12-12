@@ -33,5 +33,7 @@ void page_note(const char* text);
 void end();
 // the next page's first row takes the controller's cursor
 void focus_first();
+void scroll_top();     // LT: focus and scroll to the first setting
+void scroll_bottom();  // RT: focus and scroll to the last setting
 
 }  // namespace nx::overlay::rows

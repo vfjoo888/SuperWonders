@@ -2909,8 +2909,8 @@ void draw_menu(MenuContext& c) {
     const float fy = wp.y + ImGui::GetWindowHeight() - footer * 0.5f - 4 * k;
     wdl->AddLine(ImVec2(wp.x + 28 * k, fy - footer * 0.5f + 4 * k),
                  ImVec2(wp.x + ImGui::GetWindowWidth() - 28 * k, fy - footer * 0.5f + 4 * k), ui::fade(IM_COL32(255, 255, 255, 26)));
-    const ui::Hint list[] = {{"A", "Select"}, {"B", "Back"}, {"L", ""}, {"R", "Tab"}, {"\xe2\x80\x93 +", "Close"},
-                             {nullptr, "F1 / Esc"}};
+    const ui::Hint list[] = {{"A", "Select"}, {"B", "Back"}, {"L", ""}, {"R", "Tab"},
+                             {"Guide / Home", "Menu"}, {"\xe2\x80\x93 +", "Close"}, {nullptr, "F1 / Esc"}};
     ui::hints(wdl, wp.x + ImGui::GetWindowWidth() * 0.5f, fy, 30 * k, list, int(sizeof list / sizeof list[0]));
     ImGui::End();
 }

@@ -635,6 +635,9 @@ void sample_input() {
         PadState& q = physical_pads[slot];
         pad_connected[slot] = true;
         pad_styles[slot] = detect_gamepad_style(pad);
+        if (slot == 0) {
+            overlay::guide_button(!ignore_pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_GUIDE));
+        }
         if (ignore_pad) continue;
         // Physical buttons by position (overlay::Physical order), then each action takes its bound button
         // (the menu's preset or remapping; the default preset puts A at the bottom, as on Windows).

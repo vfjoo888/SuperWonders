@@ -4,6 +4,7 @@
 #include "overlay/option_rows.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -23,7 +24,10 @@ std::string g_desc_hover, g_desc_focus, g_desc_shown, g_desc_first, g_note;
 float g_desc_alpha = 1;
 bool g_next_disabled = false;
 int g_indent = 0;
-bool g_focus_req = false, g_take_first = false;
+bool g_focus_req = false, g_take_first = false, g_take_last = false;
+std::atomic<int> g_scroll_request{0};  // -1: first setting, +1: last setting
+ImGuiID g_last_row_id = 0;
+ImGuiWindow* g_rows_window = nullptr;
 
 // Capitals for the Latin-1 letters the menu languages use (é -> É); ß and the rest stay.
 std::string upper(const char* s) {
@@ -55,6 +59,8 @@ int row(const char* label, const std::string& value, bool changed, const char* d
     const bool clicked = ImGui::InvisibleButton("##row", ImVec2(w, h), ImGuiButtonFlags_EnableNav);
     ImGui::PopStyleColor();
     const ImGuiID id = ImGui::GetItemID();
+    g_last_row_id = id;
+    g_rows_window = ImGui::GetCurrentWindow();
     if (g_take_first) {
         g_take_first = false;
         ImGui::SetFocusID(id, ImGui::GetCurrentWindow());
@@ -136,6 +142,8 @@ int row(const char* label, const std::string& value, bool changed, const char* d
 }  // namespace
 
 void focus_first() { g_focus_req = true; }
+void scroll_top() { g_scroll_request.store(-1, std::memory_order_relaxed); }
+void scroll_bottom() { g_scroll_request.store(1, std::memory_order_relaxed); }
 void disable_next() { g_next_disabled = true; }
 void indent(int step) { g_indent = std::max(0, g_indent + step); }
 void page_note(const char* text) { g_note = text ? text : ""; }
@@ -144,9 +152,13 @@ void begin(const char* id, float height) {
     g_k = std::clamp(height / 1080.0f, 0.5f, 3.0f);
     static std::string page;  // (another page: its first row's description, not the last page's)
     if (page != id) page = id, g_desc_shown.clear(), g_desc_alpha = 1;
-    g_take_first = g_focus_req;
+    const int scroll_request = g_scroll_request.exchange(0, std::memory_order_relaxed);
+    g_take_first = g_focus_req || scroll_request < 0;
+    g_take_last = scroll_request > 0;
     g_focus_req = false;
-    if (g_take_first) ImGui::NavMoveRequestCancel();
+    g_last_row_id = 0;
+    g_rows_window = nullptr;
+    if (g_take_first || g_take_last) ImGui::NavMoveRequestCancel();
     g_indent = 0;
     g_desc_hover.clear(), g_desc_focus.clear(), g_desc_first.clear(), g_note.clear();
     const ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -242,6 +254,12 @@ bool action(const char* label, const char* value, const char* desc, bool up, boo
 }
 
 void end() {
+    if (g_take_last && g_last_row_id && g_rows_window) {
+        ImGui::SetFocusID(g_last_row_id, g_rows_window);
+        ImGui::SetNavCursorVisible(true);
+        ImGui::SetScrollHereY(1.0f);
+    }
+    g_take_last = false;
     ImGui::PopStyleVar();
     ImGui::EndChild();
     // the description: the hovered row (mouse) wins, else the selected one (controller), else the last shown

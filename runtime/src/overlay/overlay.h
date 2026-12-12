@@ -65,6 +65,8 @@ void mouse_wheel(float dy);
 void text_input(uint32_t codepoint);
 void toggle();
 bool is_open();
+// Handle a physical controller Guide/Home press (edge-triggered by the platform).
+void guide_button(bool down);
 // A full-window screen drawn under the menu every frame, with the overlay's look and input (the launcher,
 // launcher/launcher.cpp): called inside the ImGui frame with the image size. Null: none. Input goes to the overlay
 // while one is shown; the menu (toggle) opens over it.

@@ -21,6 +21,7 @@ static inline std::filesystem::path nx_u8path(std::string_view s) { return std::
 
 #include "overlay/overlay_internal.h"
 #include "overlay/overlay_ui.h"
+#include "overlay/option_rows.h"
 #include "discord_rpc.h"
 #include "nextendo_client.h"
 
@@ -53,6 +54,7 @@ std::atomic<bool> g_fading{false};   // the menu is still fading out
 
 // The pad as the player holds it (before filter_pad clears it), for navigation.
 std::atomic<uint64_t> g_pad_buttons{0};
+std::atomic<bool> g_guide_down{false};
 std::atomic<int32_t> g_pad_lx{0}, g_pad_ly{0};
 std::atomic<int> g_tab_request{-1};
 uint64_t g_previous_buttons = 0;
@@ -478,6 +480,10 @@ void set_open(bool open, const char* why) {
 
 void toggle() { set_open(!g_open.load(), "toggle"); }
 bool is_open() { return g_open; }
+void guide_button(bool down) {
+    const bool was_down = g_guide_down.exchange(down, std::memory_order_relaxed);
+    if (down && !was_down && enabled()) toggle();
+}
 bool wants_mouse() { return taking_input(); }
 bool wants_keyboard() { return taking_input(); }
 void set_screen(ScreenFn fn) {
@@ -497,6 +503,8 @@ void filter_pad(plat::PadState& p) {
         uint64_t pressed = p.buttons & ~g_previous_buttons;
         if (pressed & plat::kL) g_tab_request = (g_tab + menu_tab_count() - 1) % menu_tab_count();
         if (pressed & plat::kR) g_tab_request = (g_tab + 1) % menu_tab_count();
+        if (pressed & plat::kZL) rows::scroll_top();
+        if (pressed & plat::kZR) rows::scroll_bottom();
     }
     g_previous_buttons = p.buttons;
     if (taking_input() || combo_now) p = plat::PadState{};
