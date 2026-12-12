@@ -29,8 +29,12 @@ void bind_ranges(CPU& c, Cmd::Op op) {
         cmd.i[0] = stage, cmd.i[1] = first + k;
         cmd.a[0] = ld<uint64_t>(c.x[4] + 16ull * k), cmd.a[1] = ld<uint64_t>(c.x[4] + 16ull * k + 8);
         static int terrain_logs = 0;
-        const char* terrain_trigger = std::getenv("NX_TERRAIN_BIND_TRACE");
-        FILE* terrain_file = terrain_trigger && terrain_logs < 8 && op == Cmd::BindUniformBuffer && stage == 0 && first + k == 4 && cmd.a[1] == 57408 ? std::fopen(terrain_trigger, "rb") : nullptr;
+        // Only terrain bindings can trigger the optional trace. Keep the environment
+        // lookup off the common path and allow a live change of the trigger file.
+        const char* terrain_trigger =
+            op == Cmd::BindUniformBuffer && stage == 0 && first + k == 4 && cmd.a[1] == 57408 && terrain_logs < 8
+                ? std::getenv("NX_TERRAIN_BIND_TRACE") : nullptr;
+        FILE* terrain_file = terrain_trigger ? std::fopen(terrain_trigger, "rb") : nullptr;
         if (terrain_file) {
             std::fclose(terrain_file);
             ++terrain_logs;
