@@ -1,0 +1,99 @@
+name: Build Wonder PC runtime
+
+on:
+  push:
+    branches:
+      - feature/wonder-pc-input
+    paths:
+      - ".github/workflows/build-wonder-windows.yml"
+      - "runtime/**"
+      - "games/wonder/**"
+      - "third_party/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "VERSION"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/wonder-pc-input
+
+      - name: Install LLVM-MinGW
+        shell: pwsh
+        run: |
+          $version = "20261215"
+          $archive = "llvm-mingw-$version-ucrt-x86_64.zip"
+          $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$archive"
+          $download = Join-Path $env:RUNNER_TEMP $archive
+          Invoke-WebRequest -Uri $url -OutFile $download
+          7z x $download "-o$env:RUNNER_TEMP\llvm-mingw" -y
+          $bin = Join-Path $env:RUNNER_TEMP "llvm-mingw\llvm-mingw-$version-ucrt-x86_64\bin"
+          if (!(Test-Path $bin)) {
+            $bin = (Get-ChildItem (Join-Path $env:RUNNER_TEMP "llvm-mingw") -Directory | Select-Object -First 1).FullName + "\bin"
+          }
+          if (!(Test-Path (Join-Path $bin "x86_64-w64-mingw32-clang++.exe"))) {
+            throw "LLVM-MinGW C++ compiler was not found in $bin"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $bin
+
+      - name: Install Vulkan SDK
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.357.0
+          install_runtime: false
+          cache: true
+          stripdown: true
+
+      - name: Configure runtime (game DLL is not rebuilt)
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=x86_64-w64-mingw32-clang `
+            -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-clang++ `
+            -DNX_GAME=wonder `
+            -DNX_GAME_LIBRARY=ON
+
+      - name: Build Windows runtime
+        shell: pwsh
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Stage downloadable files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifact | Out-Null
+          Copy-Item build/wonder.exe artifact/
+          if (Test-Path build/wonder-launcher.exe) {
+            Copy-Item build/wonder-launcher.exe artifact/
+          }
+          if (Test-Path build/renhdrum.dll) {
+            Copy-Item build/renhdrum.dll artifact/
+          }
+          # NX_GAME_LIBRARY=ON links the runtime against LLVM-MinGW's shared C++
+          # runtime. These DLLs are copied beside wonder.exe by CMake and must
+          # ship in the portable archive or Windows cannot load the executable.
+          foreach ($dll in @("libc++.dll", "libunwind.dll")) {
+            $source = Join-Path "build" $dll
+            if (!(Test-Path $source)) {
+              throw "Required runtime dependency is missing: $source"
+            }
+            Copy-Item $source artifact/
+          }
+          Compress-Archive -Path artifact/* -DestinationPath SuperWonders-PC-Keyboard.zip -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuperWonders-PC-Keyboard-Windows
+          path: SuperWonders-PC-Keyboard.zip
+          if-no-files-found: error
+          retention-days: 14

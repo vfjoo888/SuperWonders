@@ -31,7 +31,6 @@ extern const nx::ModuleInfo nx_module_sdk;
 namespace nx {
 
 #if !NX_GAME_LIBRARY
-
 const GameLib& game_lib() {
     static const GameLib lib = {gamelib_layout(), NX_GAME_NAME, &nx_module_main, &nx_module_sdk};
     return lib;

@@ -829,6 +829,13 @@ static bool parse_pc_settings_file(const std::filesystem::path& ini_path, PcMenu
                 state.hotkey_bindings[size_t(index)] = binding;
         }
     }
+    // Migrate the stock keyboard layout once, but preserve any user-customized bindings.
+    constexpr std::array<int, kPcControlCount> previous_keyboard_defaults = {
+        VK_SPACE, VK_SHIFT, 'J', 'K', 'Q', 'E', 'Z', 'C', VK_RETURN, VK_ESCAPE, 'M', 'N',
+        VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN,
+    };
+    if (state.keyboard_bindings == previous_keyboard_defaults)
+        state.keyboard_bindings = PcMenuState{}.keyboard_bindings;
     if (game_language_version < 2 && (state.game_language == 8 || state.game_language == 10))
         state.game_language = 0;
     return true;
@@ -2124,7 +2131,7 @@ static PlayerInputs sample_players_uncached() {
     PadState keyboard{};
     const bool focused = g_window && GetForegroundWindow() == g_window;
     auto key_focused = [focused](int vk) { return focused && vk > 0 && (GetAsyncKeyState(vk) & 0x8000); };
-    g_fast_forward_down.store(key_focused(g_hotkey_bindings[3].load(std::memory_order_relaxed)), std::memory_order_relaxed);
+g_fast_forward_down.store(key_focused(g_hotkey_bindings[3].load(std::memory_order_relaxed)), std::memory_order_relaxed);
     if (focused && !overlay::wants_keyboard() && !pc_menu_open()) {
         for (size_t action = 0; action < kPcControlCount; ++action) {
             if (!key_focused(g_keyboard_bindings[action].load())) continue;
