@@ -56,7 +56,7 @@ typedef struct {
 // text: superwonders-manifest.txt, NUL-terminated. false: why says what is wrong with it. Every path is checked by uc_path_safe.
 bool uc_manifest_parse(const char *text, UcManifest *out, char *why, size_t why_size);
 void uc_manifest_free(UcManifest *m);
-const UcFile *uc_manifest_find(const UcManifest *m, const char *path);  // case-insensitive, as Windows' files are
+const UcFile *uc_manifest_find(const UcManifest *m, const char *path);  // ignores case on Windows only, as its files do
 
 // A relative path made only of ordinary names: nothing absolute, no "..", "." or empty parts, no drive or stream
 // (":"), no backslashes, no name Windows reserves (CON, NUL, COM1...), none ending in a dot or a space.

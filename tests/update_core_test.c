@@ -128,7 +128,12 @@ static void manifests(void) {
     CHECK(!strcmp(m.version, "0.5.1-alpha.5"));
     CHECK(m.files[0].size == 12);
     CHECK(!strcmp(m.files[1].path, "zig/lib/empty file.txt"));
+    // Paths ignore case on Windows only, as its file system does.
+#ifdef _WIN32
     CHECK(uc_manifest_find(&m, "SAVAGEWIND.EXE") != NULL);
+#else
+    CHECK(uc_manifest_find(&m, "SAVAGEWIND.EXE") == NULL);
+#endif
     CHECK(uc_manifest_find(&m, "savagewind.ex") == NULL);
     CHECK(uc_manifest_find(&m, "zig/lib/empty") == NULL);
     uc_manifest_free(&m);
@@ -145,7 +150,10 @@ static void manifests(void) {
         "superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1\n",
         "superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1 ../evil.exe\n",
         "superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1 C:/evil.exe\n",
+        "superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1 a\nf " H64 " 1 a\n",
+#ifdef _WIN32
         "superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1 a\nf " H64 " 1 A\n",
+#endif
         "superwonders-update-manifest 1\nversion 0.5.1\nwhat is this\n",
     };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
@@ -153,6 +161,11 @@ static void manifests(void) {
         if (uc_manifest_parse(bad[i], &m, why, sizeof why)) { printf("FAILED: bad manifest %d accepted\n", (int)i); fails++; }
         else CHECK(why[0]);
     }
+#ifndef _WIN32
+    CHECK(uc_manifest_parse("superwonders-update-manifest 1\nversion 0.5.1\nf " H64 " 1 a\nf " H64 " 1 A\n", &m, why, sizeof why));
+    CHECK(m.count == 2);
+    uc_manifest_free(&m);
+#endif
 }
 
 // A signature made with openssl (tools/sign_update.py) over "savage wind test vector"
