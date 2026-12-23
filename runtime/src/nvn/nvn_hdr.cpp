@@ -12,6 +12,7 @@
 // NX_HDR=0|1, NX_HDR_PEAK, NX_HDR_PAPER_WHITE, NX_HDR_HIGHLIGHTS, NX_HDR_HIGHLIGHT_START override them.
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
