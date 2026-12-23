@@ -423,6 +423,7 @@ def recomplauncher_json(version):
         "format": 1,
         "name": "SuperWonders",
         "repo": "vfjoo888/SuperWonders",
+        "handles_discord_presence": True,
         "inputs": [{
             "id": "game",
             "role": "game",
