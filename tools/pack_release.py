@@ -437,7 +437,8 @@ def recomplauncher_json(version):
             "done": [f"{{install}}/data/game/{lib_name}"],
             "label": "Builds the game code and the shaders from your game files (about 15 minutes, once)",
         },
-        "start": {"program": start_program, "args": ["--play"], "env": {"NX_DATA_ROOT": "{install}/data"}},
+        "start": {"program": start_program, "args": ["--play"], "env": {"NX_DATA_ROOT": "{install}/data"},
+                  "opens": "game"},
         "config": [{"id": "main", "format": "ini", "file": [{"path": "{install}/data/pc-settings.ini"}],
                     "new": ini_defaults}],
         "groups": [
@@ -456,6 +457,12 @@ def recomplauncher_json(version):
         "system": {
             "windows": {"version": "10", "graphics": {"vulkan": "1.3"}},
             "linux": {"graphics": {"vulkan": "1.3"}},
+            "minimum": {
+                "cpu": "x86-64-v3 (AVX2) or x86-64-v2 (including SSE4.2 and POPCNT)",
+                "gpu": "A graphics card and driver supporting Vulkan 1.3",
+                "ram": "16 GB as a practical baseline",
+            },
+            "notes": "Minimum hardware is provisional: no formally tested minimum has been established.",
         },
         "exit_codes": {"0": "ok", "1": "SuperWonders stopped with an error: its log is data/nx.log"},
     }
